@@ -10,8 +10,6 @@ import torch.nn.functional as F
 CONFIG = {
     "tcn": dict(window=16, hidden=32, n_blocks=3, kernel=3, dropout=0.1),
     "gnn": dict(window=1, hidden=32, n_layers=2, dropout=0.1, k_neighbors=5),
-    "gnn_tcn": dict(window=16, hidden=16, n_blocks=3, kernel=3, n_layers=2,
-                    dropout=0.1, k_neighbors=5),
 }
 
 
@@ -102,32 +100,12 @@ class GNNNet(nn.Module):
         return self.head(readout(h)).squeeze(-1)
 
 
-class GNNTCNNet(nn.Module):
-    """TCN por nodo (temporal, pesos compartidos) -> GNN entre nodos (espacial)."""
-
-    def __init__(self, hidden, n_blocks, kernel, n_layers, dropout, A_hat, **_):
-        super().__init__()
-        self.register_buffer("A_hat", A_hat)
-        self.tcn = tcn_stack(1, hidden, n_blocks, kernel, dropout)
-        self.gcn = nn.ModuleList([GraphConv(hidden, hidden) for _ in range(n_layers)])
-        self.drop = nn.Dropout(dropout)
-        self.head = nn.Linear(2 * hidden, 1)
-
-    def forward(self, x):
-        B, L, N = x.shape
-        z = x.permute(0, 2, 1).reshape(B * N, 1, L)
-        h = self.tcn(z)[:, :, -1].reshape(B, N, -1)   # (B, N, hidden)
-        for g in self.gcn:
-            h = self.drop(h + F.relu(g(h, self.A_hat)))
-        return self.head(readout(h)).squeeze(-1)
-
-
 # ----------------------------------------------------------------------------
 # FUNCIÓN QUE DEFINE LA COMPOSICIÓN DE LOS MODELOS
 # ----------------------------------------------------------------------------
 def build_network(kind, n_features, A_hat=None, **cfg):
-    """Devuelve la red `kind` ('tcn', 'gnn' o 'gnn_tcn') ya construida."""
-    nets = {"tcn": TCNNet, "gnn": GNNNet, "gnn_tcn": GNNTCNNet}
+    """Devuelve la red `kind` ('tcn' o 'gnn') ya construida."""
+    nets = {"tcn": TCNNet, "gnn": GNNNet}
     if kind not in nets:
         raise ValueError(f"Arquitectura '{kind}' no válida. Opciones: {list(nets)}")
     return nets[kind](n_features=n_features, A_hat=A_hat, **cfg)
@@ -135,8 +113,9 @@ def build_network(kind, n_features, A_hat=None, **cfg):
 
 def build_adjacency(X, k):
     """Grafo kNN por |correlación| entre features (nodos), normalizado."""
-    corr = np.abs(np.nan_to_num(np.corrcoef(X, rowvar=False)))
-    np.fill_diagonal(corr, 0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        corr = np.abs(np.nan_to_num(np.corrcoef(X, rowvar=False)))
+    np.fill_diagonal(corr, -1)                   # un nodo nunca es vecino de sí mismo
     n = corr.shape[0]
     k = min(k, n - 1)
     nbrs = np.argsort(-corr, axis=1)[:, :k]
@@ -186,7 +165,7 @@ class _TorchRegressor:
         dev, L = self.device, self.cfg["window"]
 
         A_hat = None
-        if self.kind in ("gnn", "gnn_tcn"):
+        if self.kind == "gnn":
             A_hat = build_adjacency(X, self.cfg["k_neighbors"])
         self.net = build_network(self.kind, X.shape[1], A_hat=A_hat, **self.cfg).to(dev)
 
@@ -230,7 +209,3 @@ class TCNRegressor(_TorchRegressor):
 
 class GNNRegressor(_TorchRegressor):
     kind = "gnn"
-
-
-class GNNTCNRegressor(_TorchRegressor):
-    kind = "gnn_tcn"

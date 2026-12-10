@@ -1,5 +1,0 @@
-GNNTCNRegressor/B01/bucket_size_20/op_ignore/seed_0: 0.26326710432595696
-GNNTCNRegressor/B01/bucket_size_20/op_norm\bin_number_20/seed_0: 0.29782156571487617
-GNNTCNRegressor/B02/bucket_size_20/op_ignore/seed_0: 0.24821941343507214
-GNNTCNRegressor/B02/bucket_size_20/op_norm\bin_number_20/seed_0: 0.309245232286141
-GNNTCNRegressor/B02/bucket_size_20/op_feature/seed_0: 0.2615761092102277

@@ -94,9 +94,9 @@ X_train, X_test, y_train, y_test = d.my_train_test_split(X_unhealthy, y_unhealth
 #Por como gestiona las salidas, no se puede usar clasificacion. Se usa regresión.
 
 models = {
-    "dummy":  lambda: DummyRegressor(), # no admite random_state
+    "dummy":  lambda: DummyRegressor(strategy="mean"), # no admite random_state
     "lineal": lambda: LinearRegression(),  # no admite random_state
-    "lasso":  lambda: Lasso(random_state=2000 + exp_seed),
+    "lasso":  lambda: Lasso(alpha=0.01, max_iter=10000, random_state=2000 + exp_seed),
     "svr":    lambda: SVR(), # no admite random_state
     "gb":     lambda: HistGradientBoostingRegressor(random_state=2000 + exp_seed),
     "rf":     lambda: RandomForestRegressor(random_state=2000 + exp_seed),
@@ -104,7 +104,6 @@ models = {
     "lgb":    lambda: LGBMRegressor(random_state=2000 + exp_seed),
     "tcn":     lambda: TCNRegressor(seed=2000 + exp_seed),
     "gnn":     lambda: GNNRegressor(seed=2000 + exp_seed),
-    "gnn_tcn": lambda: GNNTCNRegressor(seed=2000 + exp_seed),
 }
 
 if selected_model not in models:
