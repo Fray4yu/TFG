@@ -12,8 +12,8 @@ from sklearn.dummy import DummyRegressor
 from sklearn.ensemble import HistGradientBoostingRegressor, RandomForestRegressor
 from sklearn.svm import SVR
 from sklearn.linear_model import LinearRegression, Lasso
-from sklearn.metrics import mean_absolute_error
-from src.nn_models import TCNRegressor, GNNRegressor, GNNTCNRegressor
+from sklearn.metrics import mean_absolute_error, mean_squared_error
+from src.nn_models import TCNRegressor, GNNRegressor
 
 
 test_bearing = sys.argv[1]
@@ -108,19 +108,45 @@ models = {
 
 if selected_model not in models:
     sys.exit(f"Modelo '{selected_model}' no válido. Opciones: {list(models.keys())}")
-
+ 
 est = models[selected_model]()
-
+model_name = type(est).__name__
+ 
 est.fit(X_train, y_train)
 y_hat_test = est.predict(X_test)
+ 
+# Métricas
+y_true = np.asarray(y_test, dtype=float).ravel()
+y_pred = np.asarray(y_hat_test, dtype=float).ravel()
+ 
+mae = mean_absolute_error(y_true, y_pred)
+rmse = np.sqrt(mean_squared_error(y_true, y_pred))
+ 
+# Guardado: <MÉTRICA>/<Modelo>/<op>/seed_<n>/<MÉTRICA>.txt
+clave = test_bearing
+ 
+for metrica, valor in (("MAE", mae), ("RMSE", rmse)):
+    carpeta = os.path.join(metrica, model_name, scenario, "seed_" + exp_seed_str)
+    os.makedirs(carpeta, exist_ok=True)
+    fichero = os.path.join(carpeta, metrica + ".txt")
+ 
+    # Si ya había un valor para este rodamiento, se sustituye (no se duplica)
+    valores = {}
+    if os.path.isfile(fichero):
+        with open(fichero) as f:
+            valores = dict(l.strip().split(": ", 1) for l in f if ": " in l)
+    valores[clave] = str(valor)
+ 
+    with open(fichero, "w") as f:
+        for k in sorted(valores):
+            f.write(f"{k}: {valores[k]}\n")
 
-mae = mean_absolute_error(y_hat_test, y_test)
-
-os.makedirs("MAE", exist_ok=True)
-linea = "/".join([type(est).__name__, test_bearing, "bucket_size_" + bucket_size, scenario, "seed_" + exp_seed_str])
-
-with open(os.path.join("MAE", type(est).__name__+".txt"), "a") as f:
-    f.write(f"{linea}: {mae}\n")
-
-os.makedirs(os.path.join("all_yhats", type(est).__name__, test_bearing, "bucket_size_"+bucket_size, scenario, "seed_"+exp_seed_str), exist_ok=True) 
-np.save(os.path.join("all_yhats", type(est).__name__, test_bearing, "bucket_size_"+bucket_size, scenario, "seed_"+exp_seed_str, "y_hat"), y_hat_test)
+linea = "/".join([model_name, test_bearing, "bucket_size_" + bucket_size,
+                  scenario, "seed_" + exp_seed_str])
+resultado = (f"{linea}: MAE={mae}, RMSE={rmse}")
+ 
+print(resultado)
+ 
+carpeta_yhat = os.path.join("all_yhats", model_name, test_bearing, "bucket_size_"+bucket_size, scenario, "seed_"+exp_seed_str)
+os.makedirs(carpeta_yhat, exist_ok=True)
+np.save(os.path.join(carpeta_yhat, "y_hat"), y_hat_test)
